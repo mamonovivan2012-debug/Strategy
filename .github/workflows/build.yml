@@ -1,0 +1,59 @@
+name: Godot Windows Build
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download Godot 4.5.1
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Invoke-WebRequest `
+            -Uri 'https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_win64.exe.zip' `
+            -OutFile 'godot.zip'
+          Expand-Archive -Path 'godot.zip' -DestinationPath 'godot'
+          $godot = Get-ChildItem 'godot' -Filter '*.exe' -Recurse | Select-Object -First 1
+          if (-not $godot) { throw 'Godot executable not found' }
+          "GODOT_EXE=$($godot.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Download export templates
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Invoke-WebRequest `
+            -Uri 'https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_export_templates.tpz' `
+            -OutFile 'templates.tpz'
+          New-Item -ItemType Directory -Force -Path "$env:APPDATA\Godot\export_templates\4.5.1.stable" | Out-Null
+          tar -xf templates.tpz -C "$env:APPDATA\Godot\export_templates\4.5.1.stable"
+
+      - name: Import project
+        shell: pwsh
+        run: |
+          & "$env:GODOT_EXE" --headless --path godotfix --editor --quit
+
+      - name: Build Windows EXE
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path 'godotfix/build' | Out-Null
+          & "$env:GODOT_EXE" --headless --path godotfix --export-release 'Windows Desktop' 'godotfix/build/GoblinRealms.exe'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package game
+        shell: pwsh
+        run: |
+          Compress-Archive -Path 'godotfix/build/GoblinRealms.exe' -DestinationPath 'GoblinRealms-Windows.zip' -Force
+
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: GoblinRealms-Windows
+          path: GoblinRealms-Windows.zip
