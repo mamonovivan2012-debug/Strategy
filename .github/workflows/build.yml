@@ -62,11 +62,18 @@ jobs:
       - name: Package game
         shell: pwsh
         run: |
-          Compress-Archive -Path "build\*" -DestinationPath "GoblinRealms-Windows.zip" -Force
+          $zip = Join-Path $env:GITHUB_WORKSPACE "GoblinRealms-Windows.zip"
+          if (-not (Test-Path (Join-Path $env:GITHUB_WORKSPACE "build\GoblinRealms.exe"))) {
+            throw "Windows executable was not created."
+          }
+          if (Test-Path $zip) { Remove-Item $zip -Force }
+          Compress-Archive -Path (Join-Path $env:GITHUB_WORKSPACE "build\*") -DestinationPath $zip -Force
+          if (-not (Test-Path $zip)) { throw "ZIP package was not created: $zip" }
+          Write-Host "Created package: $zip"
 
       - name: Upload Windows build
         uses: actions/upload-artifact@v4
         with:
           name: GoblinRealms-Windows
-          path: GoblinRealms-Windows.zip
+          path: ${{ github.workspace }}/GoblinRealms-Windows.zip
           if-no-files-found: error
