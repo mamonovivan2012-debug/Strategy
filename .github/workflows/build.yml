@@ -18,28 +18,37 @@ jobs:
       - name: Download Godot 4.5.1
         shell: pwsh
         run: |
-          $godotUrl = "https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_win64.exe"
+          $godotZipUrl = "https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_win64.exe.zip"
           $templatesUrl = "https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_export_templates.tpz"
-          Invoke-WebRequest $godotUrl -OutFile "$env:RUNNER_TEMP\Godot.exe"
-          Invoke-WebRequest $templatesUrl -OutFile "$env:RUNNER_TEMP\templates.tpz"
-          echo "GODOT_EXE=$env:RUNNER_TEMP\Godot.exe" >> $env:GITHUB_ENV
+          $godotZip = Join-Path $env:RUNNER_TEMP "Godot.zip"
+          $templates = Join-Path $env:RUNNER_TEMP "templates.tpz"
+          Invoke-WebRequest -Uri $godotZipUrl -OutFile $godotZip
+          Invoke-WebRequest -Uri $templatesUrl -OutFile $templates
+          Expand-Archive -Path $godotZip -DestinationPath "$env:RUNNER_TEMP\Godot" -Force
+          $godotExe = Get-ChildItem "$env:RUNNER_TEMP\Godot" -Filter "Godot_v4.5.1-stable_win64.exe" -Recurse | Select-Object -First 1
+          if (-not $godotExe) { throw "Godot executable was not found after extracting the archive." }
+          "GODOT_EXE=$($godotExe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "TEMPLATES_TPZ=$templates" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Install export templates
         shell: pwsh
         run: |
           $templateDir = Join-Path $env:APPDATA "Godot\export_templates\4.5.1.stable"
+          $tempDir = Join-Path $env:RUNNER_TEMP "templates"
           New-Item -ItemType Directory -Force -Path $templateDir | Out-Null
-          Expand-Archive -Path "$env:RUNNER_TEMP\templates.tpz" -DestinationPath "$env:RUNNER_TEMP\templates" -Force
-          $src = Join-Path $env:RUNNER_TEMP "templates\templates"
+          New-Item -ItemType Directory -Force -Path $tempDir | Out-Null
+          Expand-Archive -Path $env:TEMPLATES_TPZ -DestinationPath $tempDir -Force
+          $src = Join-Path $tempDir "templates"
           if (Test-Path $src) {
             Copy-Item "$src\*" $templateDir -Recurse -Force
           } else {
-            Copy-Item "$env:RUNNER_TEMP\templates\*" $templateDir -Recurse -Force
+            Copy-Item "$tempDir\*" $templateDir -Recurse -Force
           }
 
       - name: Validate Godot project
         shell: pwsh
         run: |
+          if (-not (Test-Path "project.godot")) { throw "project.godot is missing from repository root." }
           & "$env:GODOT_EXE" --headless --path . --editor --quit
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
