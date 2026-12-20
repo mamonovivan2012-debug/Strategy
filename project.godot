@@ -1,40 +1,20 @@
+config_version=5
+
 [application]
-config/name="Goblin Realms — Generated 3D"
-run/main_scene="res://main.tscn"
+
+config/name="Monster Wars"
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.3", "Forward Plus")
+config/icon="res://icon.svg"
 
 [display]
-window/size/viewport_width=1280
-window/size/viewport_height=720
-window/size/window_width_override=1280
-window/size/window_height_override=720
+
+window/size/viewport_width=1600
+window/size/viewport_height=900
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
 
 [rendering]
-renderer/rendering_method="gl_compatibility"
-renderer/rendering_method.mobile="gl_compatibility"
-textures/default_filters/use_nearest_mipmap_filter=false
 
-[input]
-end_turn={
-"deadzone": 0.5,
-"events": [Object(InputEventKey,"physical_keycode":32)]
-}
-
-
-[export]
-
-[export_presets]
-
-[[export_presets.presets]]
-
-name="Linux"
-platform="Linux"
-runnable=true
-custom_features=""
-export_filter="all_resources"
-include_filter=""
-exclude_filter=""
-export_path="build/GoblinRealms.x86_64"
-
-[rendering]
-renderer/rendering_method="gl_compatibility"
-renderer/rendering_method.mobile="gl_compatibility"
+anti_aliasing/quality/msaa_3d=2
+environment/defaults/default_clear_color=Color(0.05, 0.06, 0.09, 1)
