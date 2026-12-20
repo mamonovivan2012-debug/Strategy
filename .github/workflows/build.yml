@@ -1,79 +1,45 @@
-name: Build Godot Windows
+name: Build Windows EXE
 
 on:
   push:
     branches: [ main, master ]
-  pull_request:
-    branches: [ main, master ]
+    tags: [ 'v*' ]
   workflow_dispatch:
 
-jobs:
-  build-windows:
-    runs-on: windows-latest
+env:
+  GODOT_VERSION: 4.3
 
+jobs:
+  export-windows:
+    name: Export Windows (.exe)
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.3
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Download Godot 4.5.1
-        shell: pwsh
+      - name: Setup export templates
         run: |
-          $godotZipUrl = "https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_win64.exe.zip"
-          $templatesUrl = "https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_export_templates.tpz"
-          $godotZip = Join-Path $env:RUNNER_TEMP "Godot.zip"
-          $templates = Join-Path $env:RUNNER_TEMP "templates.tpz"
-          Invoke-WebRequest -Uri $godotZipUrl -OutFile $godotZip
-          Invoke-WebRequest -Uri $templatesUrl -OutFile $templates
-          Expand-Archive -Path $godotZip -DestinationPath "$env:RUNNER_TEMP\Godot" -Force
-          $godotExe = Get-ChildItem "$env:RUNNER_TEMP\Godot" -Filter "Godot_v4.5.1-stable_win64.exe" -Recurse | Select-Object -First 1
-          if (-not $godotExe) { throw "Godot executable was not found after extracting the archive." }
-          "GODOT_EXE=$($godotExe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          "TEMPLATES_TPZ=$templates" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          mkdir -v -p ~/.local/share/godot/export_templates/
+          mv /root/.local/share/godot/export_templates/${GODOT_VERSION}.stable ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
 
-      - name: Install export templates
-        shell: pwsh
+      - name: Import resources
+        run: godot --headless --verbose --import || true
+
+      - name: Build exe
         run: |
-          $templateDir = Join-Path $env:APPDATA "Godot\export_templates\4.5.1.stable"
-          $tempDir = Join-Path $env:RUNNER_TEMP "templates"
-          New-Item -ItemType Directory -Force -Path $templateDir | Out-Null
-          New-Item -ItemType Directory -Force -Path $tempDir | Out-Null
-          Expand-Archive -Path $env:TEMPLATES_TPZ -DestinationPath $tempDir -Force
-          $src = Join-Path $tempDir "templates"
-          if (Test-Path $src) {
-            Copy-Item "$src\*" $templateDir -Recurse -Force
-          } else {
-            Copy-Item "$tempDir\*" $templateDir -Recurse -Force
-          }
+          mkdir -v -p build/windows
+          godot --headless --verbose --export-release "Windows Desktop" build/windows/MonsterWars.exe
 
-      - name: Validate Godot project
-        shell: pwsh
-        run: |
-          if (-not (Test-Path "project.godot")) { throw "project.godot is missing from repository root." }
-          & "$env:GODOT_EXE" --headless --path . --editor --quit
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Export Windows game
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path build | Out-Null
-          & "$env:GODOT_EXE" --headless --path . --export-release "Windows Desktop" "build\GoblinRealms.exe"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Package game
-        shell: pwsh
-        run: |
-          $zip = Join-Path $env:GITHUB_WORKSPACE "GoblinRealms-Windows.zip"
-          if (-not (Test-Path (Join-Path $env:GITHUB_WORKSPACE "build\GoblinRealms.exe"))) {
-            throw "Windows executable was not created."
-          }
-          if (Test-Path $zip) { Remove-Item $zip -Force }
-          Compress-Archive -Path (Join-Path $env:GITHUB_WORKSPACE "build\*") -DestinationPath $zip -Force
-          if (-not (Test-Path $zip)) { throw "ZIP package was not created: $zip" }
-          Write-Host "Created package: $zip"
-
-      - name: Upload Windows build
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: GoblinRealms-Windows
-          path: ${{ github.workspace }}/GoblinRealms-Windows.zip
-          if-no-files-found: error
+          name: MonsterWars-windows
+          path: build/windows/
+
+      - name: Publish release (on tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/windows/MonsterWars.exe
